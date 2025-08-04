@@ -1,0 +1,16 @@
+
+{
+  "schemaName": "new_customers_holiday",
+  "metricFieldSpecs": [
+    {
+      "name": "met",
+      "dataType": "INT"
+    }
+  ],
+  "dateTimeFieldSpecs": [{
+    "name": "epochdate",
+    "dataType": "TIMESTAMP",
+    "format" : "1:MILLISECONDS:TIMESTAMP",
+    "granularity": "1:MILLISECONDS"
+  }]
+}

@@ -1,0 +1,220 @@
+#
+# Copyright 2024 StarTree Inc
+#
+# Licensed under the StarTree Community License (the "License"); you may not use
+# this file except in compliance with the License. You may obtain a copy of the
+# License at http://www.startree.ai/legal/startree-community-license
+#
+# Unless required by applicable law or agreed to in writing, software distributed under the
+# License is distributed on an "AS IS" BASIS, WITHOUT * WARRANTIES OF ANY KIND,
+# either express or implied.
+# See the License for the specific language governing permissions and limitations under
+# the License.
+#
+
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thirdeye-config
+  namespace: {{ .Release.Namespace }}
+data:
+  server.yaml: |
+    ######################################################
+    # ThirdEye Coordinator helm config
+    ######################################################
+
+    server:
+      type: default
+      applicationContextPath: /
+      adminContextPath: /admin
+
+      applicationConnectors:
+        - type: http
+          port: {{ .Values.coordinator.port }}
+          idleTimeout: 620s
+        {{- if .Values.tls.enabled }}
+        - type: https
+          port: {{ .Values.tls.port }}
+          idleTimeout: 620s
+          keyStorePath: /opt/thirdeye/server/keystore/keystore
+          keyStorePassword: {{ .Values.tls.password }}
+          keyStoreType: {{ .Values.tls.type }}
+        {{- end }}
+  
+      requestLog:
+        appenders:
+        - type: console
+          filterFactories:
+          - type: uri
+            uris:
+            - "/admin/prometheus"
+
+    logging:
+      level: INFO
+      loggers:
+        ai.startree.thirdeye: DEBUG
+        org.apache.zookeeper: WARN
+
+    auth:
+{{ toYaml .Values.auth | indent 6 }}
+
+    accessControl:
+{{ toYaml .Values.accessControl | indent 6 }}
+
+    database:
+      # If internal MySQL is disabled, connection will be made to the provided 'mysql.url' on port 'mysql.port'
+      url: jdbc:mysql://{{- if .Values.mysql.enabled -}}{{- include "thirdeye.mysql.fullname" . -}}{{- else -}}{{- .Values.mysql.url -}}:{{- .Values.mysql.port -}}{{- end -}}/{{- .Values.mysql.mysqlDatabase -}}?autoReconnect=true&{{ .Values.config.jdbcParameters }}
+      user: {{ .Values.mysql.mysqlUser }}
+      password: {{ .Values.mysql.mysqlPassword }}
+      driver: com.mysql.cj.jdbc.Driver
+
+    swagger:
+      # Enable/Disable the swagger resource. Helps in API documentation. Should be true by default
+      enabled: true
+      schemes:
+        {{- if .Values.tls.enabled }}
+        - https
+        {{- end }}
+        - http
+
+      # package to scan for jersey resources
+      resourcePackage: ai.startree.thirdeye.resources.root
+
+    # Start the Task Driver. This module runs the detection and notification tasks
+    taskDriver:
+      enabled: {{ not .Values.worker.enabled }}
+      # When enabled generates a random id which overrides taskDriver.id (below) to achieve unique worker id in multi worker setup
+      randomWorkerIdEnabled: {{ .Values.worker.config.randomWorkerIdEnabled }}
+      {{- if not .Values.worker.config.randomWorkerIdEnabled }}
+      id: 0 # must be a non-negative integer unique per instance/worker
+      {{- end }}
+      taskFailureDelay: {{ .Values.worker.config.taskFailureDelay | default 30 }}
+      taskFetchSizeCap: {{ .Values.worker.config.taskFetchSizeCap | default 10 }}
+      maxParallelTasks: {{ .Values.worker.config.maxParallelTasks | default 5 }}
+      noTaskDelay: {{ .Values.worker.config.noTaskDelay | default 15 }}
+      heartbeatInterval: {{ .Values.worker.config.heartbeatInterval | default 30 }}
+      activeThresholdMultiplier: {{ .Values.worker.config.activeThresholdMultiplier | default 30 }}
+      
+    defaultWorkspaceConfiguration:
+      timeConfiguration:
+        timezone: {{ .Values.defaultWorkspaceConfiguration.timeConfiguration.timezone }}
+        dateTimePattern: "{{ .Values.defaultWorkspaceConfiguration.timeConfiguration.dateTimePattern }}"
+        minimumOnboardingStartTime: {{ .Values.defaultWorkspaceConfiguration.timeConfiguration.minimumOnboardingStartTime }}
+      templateConfiguration:
+        sqlLimitStatement: {{ .Values.defaultWorkspaceConfiguration.templateConfiguration.sqlLimitStatement }}
+      namespaceQuotasConfiguration:
+        taskQuotasConfiguration:
+          maximumDetectionTasksPerMonth: {{ .Values.defaultWorkspaceConfiguration.namespaceQuotasConfiguration.taskQuotasConfiguration.maximumDetectionTasksPerMonth }}
+          maximumNotificationTasksPerMonth: {{ .Values.defaultWorkspaceConfiguration.namespaceQuotasConfiguration.taskQuotasConfiguration.maximumNotificationTasksPerMonth }}
+
+    rca:
+      topContributors:
+        algorithm: {{ .Values.rca.topContributors.algorithm }}
+        params: {{ toYaml .Values.rca.topContributors.params | nindent 10}}
+
+    mockEvents:
+      enabled: false
+
+    ui:
+      externalUrl: {{ .Values.ui.publicUrl }}
+      clientId: {{ .Values.ui.clientId }}
+
+      # Paste the entire backend config here
+    {{- with .Values.ui.backend }}
+      {{ toYaml . | nindent 6 }}
+    {{- end }}
+
+    # Prometheus compatible metrics will be exposed at /admin/prometheus
+    prometheus:
+      enabled: {{ .Values.prometheus.enabled }}
+      
+    # sentry.io collect
+    sentry:
+      # if sentry.dsn is not set or blank, sentry is disabled
+      dsn: "{{ .Values.sentry.dsn }}"
+      # Some characters are forbidden - see https://docs.sentry.io/platforms/java/configuration/environments
+      environment: {{regexReplaceAll `(https?:|\n| |/)` .Values.ui.publicUrl ""}}
+      tags:
+        component: "{{ .Values.coordinator.name }}"
+{{ if .Values.quotas }}
+    quotas:
+{{- toYaml .Values.quotas  | nindent 6 }}
+{{- end }}
+
+    notifications:
+      useSendgridEmail: true
+      smtp:
+        host: ${SMTP_HOST}
+        port: ${SMTP_PORT}
+        user: ${SMTP_USER}
+        password: ${SMTP_PASSWORD}
+    #  jira:
+    #    user: <REPLACE_ME>
+    #    password: <REPLACE_ME>
+    #    url: <REPLACE_ME>
+    #    defaultProject: <REPLACE_ME>
+    #    issueTypeId: 19
+    failureFromAddress: "thirdeye@localhost"
+    failureToAddress: "thirdeye@localhost"
+    phantomJsPath: "/usr/local/bin/jstf"
+
+    scheduler:
+      # Run the Quartz Scheduler.
+      # Only 1 instance of scheduler should run. This responsibility is currently on the user!!
+      enabled: {{ not .Values.scheduler.enabled }}
+
+      detectionPipeline: true
+      detectionAlert: true
+
+      holidayEvents:
+        {{- if .Values.config.loadCalendarEvents }}
+        enabled: {{ not .Values.secrets.holidayLoaderKey | ternary "false" "true" }}
+        calendars:
+        {{- if .Values.config.calendars }}
+          {{- toYaml .Values.config.calendars | nindent 10 }}
+        {{- else }}
+          - en.australian#holiday@group.v.calendar.google.com
+          - en.austrian#holiday@group.v.calendar.google.com
+          - en.brazilian#holiday@group.v.calendar.google.com
+          - en.canadian#holiday@group.v.calendar.google.com
+          - en.china#holiday@group.v.calendar.google.com
+          - en.christian#holiday@group.v.calendar.google.com
+          - en.danish#holiday@group.v.calendar.google.com
+          - en.dutch#holiday@group.v.calendar.google.com
+          - en.finnish#holiday@group.v.calendar.google.com
+          - en.french#holiday@group.v.calendar.google.com
+          - en.german#holiday@group.v.calendar.google.com
+          - en.greek#holiday@group.v.calendar.google.com
+          - en.hong_kong#holiday@group.v.calendar.google.com
+          - en.indian#holiday@group.v.calendar.google.com
+          - en.indonesian#holiday@group.v.calendar.google.com
+          - en.irish#holiday@group.v.calendar.google.com
+          - en.islamic#holiday@group.v.calendar.google.com
+          - en.italian#holiday@group.v.calendar.google.com
+          - en.japanese#holiday@group.v.calendar.google.com
+          - en.jewish#holiday@group.v.calendar.google.com
+          - en.malaysia#holiday@group.v.calendar.google.com
+          - en.mexican#holiday@group.v.calendar.google.com
+          - en.new_zealand#holiday@group.v.calendar.google.com
+          - en.norwegian#holiday@group.v.calendar.google.com
+          - en.philippines#holiday@group.v.calendar.google.com
+          - en.polish#holiday@group.v.calendar.google.com
+          - en.portuguese#holiday@group.v.calendar.google.com
+          - en.russian#holiday@group.v.calendar.google.com
+          - en.singapore#holiday@group.v.calendar.google.com
+          - en.sa#holiday@group.v.calendar.google.com
+          - en.south_korea#holiday@group.v.calendar.google.com
+          - en.spain#holiday@group.v.calendar.google.com
+          - en.swedish#holiday@group.v.calendar.google.com
+          - en.taiwan#holiday@group.v.calendar.google.com
+          - en.uk#holiday@group.v.calendar.google.com
+          - en.usa#holiday@group.v.calendar.google.com
+          - en.vietnamese#holiday@group.v.calendar.google.com
+        {{- end }}
+        holidayLoadRange: 2592000000
+        runFrequency: 1  # in Days
+        {{- else }}
+        enabled: false
+        calendars: []
+        {{- end }}

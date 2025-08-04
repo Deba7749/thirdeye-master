@@ -1,0 +1,31 @@
+
+{
+  "schemaName": "order_events",
+  "dimensionFieldSpecs": [
+    {
+      "name": "order_id",
+      "dataType": "STRING"
+    },
+    {
+      "name": "customer_id",
+      "dataType": "STRING"
+    },
+    {
+      "name": "event_type",
+      "dataType": "STRING"
+    }
+  ],
+  "metricFieldSpecs": [],
+  "dateTimeFieldSpecs": [{
+    "name": "timestamp",
+    "dataType": "LONG",
+    "format" : "EPOCH|MILLISECONDS|1",
+    "granularity": "1:SECONDS"
+  },
+    {
+      "name": "hourBucket",
+      "dataType": "LONG",
+      "format" : "1:HOURS:EPOCH",
+      "granularity": "1:SECONDS"
+    }]
+}

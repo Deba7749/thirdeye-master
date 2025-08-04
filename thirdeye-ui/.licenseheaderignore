@@ -1,0 +1,69 @@
+# IntelliJ IDEA/Webstorm
+/".idea"
+
+# GitHub
+".github"
+
+# Husky
+".husky/_"
+".husky/pre-commit"
+
+# Dependencies
+/node
+/node_modules
+
+# Production
+/build
+/dist
+
+# TypeScript
+/tsbuildinfo
+
+# Maven
+/target
+
+# Docker
+/docker
+
+# Assets
+*.svg
+*.png
+*.ico
+*.ttf
+
+# Ignore files
+".dockerignore"
+".eslintignore"
+".gitignore"
+".licenseheaderignore"
+".prettierignore"
+".stylelintignore"
+
+# RC files
+".npmrc"
+".nvmrc"
+
+# Jest
+/src/test/unit/coverage
+
+# Cypress
+/src/test/e2e/downloads
+/src/test/e2e/screenshots
+/src/test/e2e/videos
+
+# webpack
+/webpack
+
+# Miscellaneous
+*.json
+*.txt
+
+# Docs, READMEs
+*.md
+
+# OS
+Thumbs.db
+".DS_Store"
+"._*"
+".Spotlight-V100"
+".Trashes"

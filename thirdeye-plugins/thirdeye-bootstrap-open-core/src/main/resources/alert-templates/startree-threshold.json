@@ -1,0 +1,334 @@
+{
+  "name": "startree-threshold",
+  "description": "Detect an anomaly if the metric is above a maximum threshold or below a minimum threshold. Aggregation function with 1 operand: SUM, MAX,etc...",
+  "nodes": [
+    {
+      "name": "root",
+      "type": "PostProcessor",
+      "params": {
+        "type": "ANOMALY_MERGER",
+        "component.mergeMaxGap": "${mergeMaxGap}",
+        "component.mergeMaxDuration": "${mergeMaxDuration}",
+        "component.reNotifyPercentageThreshold": "${reNotifyPercentageThreshold}",
+        "component.reNotifyAbsoluteThreshold": "${reNotifyAbsoluteThreshold}"
+      },
+      "inputs": [
+        {
+          "sourcePlanNode": "eventProcessor"
+        }
+      ]
+    },
+    {
+      "name": "eventProcessor",
+      "type": "PostProcessor",
+      "params": {
+        "type": "EVENTS",
+        "component.ignore": "true",
+        "component.beforeEventMargin": "${eventFilterBeforeEventMargin}",
+        "component.afterEventMargin": "${eventFilterAfterEventMargin}"
+      },
+      "inputs": [
+        {
+          "sourcePlanNode": "guardrailThresholdProcessor"
+        },
+        {
+          "targetProperty": "current_events",
+          "sourcePlanNode": "eventsDataFetcher",
+          "sourceProperty": "events"
+        }
+      ],
+      "outputs": []
+    },
+    {
+      "name": "guardrailThresholdProcessor",
+      "type": "PostProcessor",
+      "params": {
+        "type": "THRESHOLD",
+        "component.ignore": "true",
+        "component.min": "${guardrailMetricMin}",
+        "component.max": "${guardrailMetricMax}",
+        "component.valueName": "${guardrailMetric}",
+        "component.timestamp": "ts",
+        "component.metric": "guardrail"
+      },
+      "inputs": [
+        {
+          "sourcePlanNode": "metricThresholdProcessor"
+        },
+        {
+          "targetProperty": "current",
+          "sourcePlanNode": "missingDataPointsFiller",
+          "sourceProperty": "preparedCurrentData"
+        }
+      ]
+    },
+    {
+      "name": "metricThresholdProcessor",
+      "type": "PostProcessor",
+      "params": {
+        "type": "TIME_OF_WEEK",
+        "component.ignore": "true",
+        "component.daysOfWeek": "${daysOfWeek}",
+        "component.hoursOfDay": "${hoursOfDay}",
+        "component.dayHoursOfWeek": "${dayHoursOfWeek}"
+      },
+      "inputs": [
+        {
+          "sourcePlanNode": "coldStartProcessor"
+        }
+      ],
+      "outputs": []
+    },
+    {
+      "name": "coldStartProcessor",
+      "type": "PostProcessor",
+      "params": {
+        "type": "COLD_START",
+        "component.ignore": "true",
+        "component.tableName": "${dataset}",
+        "component.coldStartPeriod": "P0D"
+      },
+      "inputs": [
+        {
+          "sourcePlanNode": "anomalyDetector"
+        }
+      ],
+      "outputs": []
+    },
+    {
+      "name": "anomalyDetector",
+      "type": "AnomalyDetector",
+      "params": {
+        "component.min": "${min}",
+        "component.max": "${max}",
+        "component.metric": "met",
+        "component.monitoringGranularity": "${monitoringGranularity}",
+        "component.timestamp": "ts",
+        "anomaly.metric": "${aggregationColumn}",
+        "anomaly.dataset": "${dataset}",
+        "anomaly.source": "threshold-template/root",
+        "type": "THRESHOLD"
+      },
+      "inputs": [
+        {
+          "targetProperty": "current",
+          "sourcePlanNode": "missingDataPointsFiller",
+          "sourceProperty": "preparedCurrentData"
+        }
+      ],
+      "outputs": []
+    },
+    {
+      "name": "eventsDataFetcher",
+      "type": "EventFetcher",
+      "params": {
+        "component.sqlFilter": "${eventFilterSqlFilter}",
+        "component.eventTypes": "${eventFilterTypes}",
+        "component.lookaround": "${eventFilterLookaround}"
+      },
+      "outputs": [
+        {
+          "outputKey": "events",
+          "outputName": "events"
+        }
+      ]
+    },
+    {
+      "name": "missingDataPointsFiller",
+      "type": "TimeIndexFiller",
+      "params": {
+        "component.timestamp": "ts"
+      },
+      "inputs": [
+        {
+          "sourcePlanNode": "currentDataFetcher",
+          "sourceProperty": "currentData"
+        }
+      ],
+      "outputs": [
+        {
+          "outputName": "preparedCurrentData"
+        }
+      ]
+    },
+    {
+      "name": "currentDataFetcher",
+      "type": "DataFetcher",
+      "params": {
+        "component.dataSource": "${dataSource}",
+        "component.tableName": "${dataset}",
+        "component.query": "SELECT __timeGroup(\"${timeColumn}\", '${timeColumnFormat}', '${monitoringGranularity}') as ts, ${aggregationFunction}(${aggregationColumn}) as met, ${guardrailMetric} as guardrail FROM ${dataset} WHERE __timeFilter(\"${timeColumn}\", '${timeColumnFormat}') ${queryFilters} GROUP BY __timeGroupKey(\"${timeColumn}\", '${timeColumnFormat}', '${monitoringGranularity}', ts) ORDER BY ts LIMIT ${queryLimit}"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "outputKey": "currentData",
+          "outputName": "currentData"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "datasource": {
+      "name": "${dataSource}"
+    },
+    "dataset": {
+      "name": "${dataset}",
+      "dimensions": "${rcaIncludedDimensions}",
+      "rcaExcludedDimensions": "${rcaExcludedDimensions}",
+      "mutabilityPeriod": "${mutabilityPeriod}",
+      "completenessDelay": "${completenessDelay}"
+    },
+    "metric": {
+      "name": "${aggregationColumn}",
+      "aggregationFunction": "${rcaAggregationFunction}",
+      "where": "${queryFilters}"
+    },
+    "eventContext": {
+      "types": "${rcaEventTypes}",
+      "sqlFilter": "${rcaEventSqlFilter}"
+    },
+    "timezone": "${timezone}",
+    "granularity": "${monitoringGranularity}",
+    "detectionAggregationFunction": "${aggregationFunction}"
+  },
+  "properties": [
+    {
+      "name":  "aggregationColumn"
+    },
+    {
+      "name":  "aggregationFunction"
+    },
+    {
+      "name":  "dataSource"
+    },
+    {
+      "name":  "dataset"
+    },
+    {
+      "name": "max",
+      "description": "If the current value is above this threshold, detect an anomaly.",
+      "step": "DETECTION",
+      "type": "NUMBER"
+    },
+    {
+      "name": "min",
+      "description": "If the current value is below this threshold, detect an anomaly.",
+      "step": "DETECTION",
+      "type": "NUMBER"
+    },
+    {
+      "name":  "monitoringGranularity"
+    },
+    {
+      "name": "timezone",
+      "defaultValue": "UTC"
+    },
+    {
+      "name": "timeColumn",
+      "defaultValue": "AUTO"
+    },
+    {
+      "name": "timeColumnFormat",
+      "defaultValue": ""
+    },
+    {
+      "name": "completenessDelay",
+      "defaultValue": "P0D"
+    },
+    {
+      "name": "mutabilityPeriod",
+      "defaultValue": "P0D"
+    },
+    {
+      "name": "mergeMaxGap",
+      "defaultValue": ""
+    },
+    {
+      "name": "mergeMaxDuration",
+      "defaultValue": ""
+    },
+    {
+      "name": "rcaAggregationFunction",
+      "defaultValue": ""
+    },
+    {
+      "name": "queryFilters",
+      "defaultValue": ""
+    },
+    {
+      "name": "rcaIncludedDimensions",
+      "defaultValue": []
+    },
+    {
+      "name": "rcaExcludedDimensions",
+      "defaultValue": []
+    },
+    {
+      "name": "rcaEventTypes",
+      "defaultValue": []
+    },
+    {
+      "name": "rcaEventSqlFilter",
+      "defaultValue": ""
+    },
+    {
+      "name": "daysOfWeek",
+      "defaultValue": []
+    },
+    {
+      "name": "hoursOfDay",
+      "defaultValue": []
+    },
+    {
+      "name": "dayHoursOfWeek",
+      "defaultValue": {}
+    },
+    {
+      "name": "guardrailMetricMin",
+      "defaultValue": "-1"
+    },
+    {
+      "name": "guardrailMetricMax",
+      "defaultValue": "-1"
+    },
+    {
+      "name": "guardrailMetric",
+      "defaultValue": "COUNT(*)"
+    },
+    {
+      "name": "eventFilterSqlFilter",
+      "defaultValue": ""
+    },
+    {
+      "name": "eventFilterLookaround",
+      "defaultValue": "P2D"
+    },
+    {
+      "name": "eventFilterTypes",
+      "defaultValue": [
+        "__NO_EVENTS"
+      ]
+    },
+    {
+      "name": "eventFilterBeforeEventMargin",
+      "defaultValue": "P0D"
+    },
+    {
+      "name": "eventFilterAfterEventMargin",
+      "defaultValue": "P0D"
+    },
+    {
+      "name": "queryLimit",
+      "defaultValue": "100000000"
+    },
+    {
+      "name": "reNotifyPercentageThreshold",
+      "defaultValue": -1
+    },
+    {
+      "name": "reNotifyAbsoluteThreshold",
+      "defaultValue": -1
+    }
+  ]
+}

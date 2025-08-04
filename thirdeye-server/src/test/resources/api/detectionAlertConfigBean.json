@@ -1,0 +1,38 @@
+{
+  "id": 7591,
+  "version": 0,
+  "updateTime": null,
+  "createdBy": null,
+  "updatedBy": "admin",
+  "active": true,
+  "name": "sgn",
+  "from": null,
+  "cronExpression": "0 0/5 * * * ? *",
+  "application": "myApp",
+  "yaml": "subscriptionGroupName: sgn\n\n# Specify your registered application name here. Contact admin/team to register a new one.\napplication: myApp\n\n# List all alerts (detectionName) you want to subscribe to.\nsubscribedDetections:\n- pc1\n- pc2\n\n# Setup Email, Jira or other notification channels\nnotificationSchemes:\n- type: EMAIL\n  params:\n    recipients:\n      to:\n      - me@company.com\n",
+  "notificationSchemes": {
+    "emailScheme": {
+      "recipients": {
+        "to": [
+          "me@company.com"
+        ]
+      },
+      "className": "ai.startree.thirdeye.detection.alert.scheme.DetectionEmailAlerter"
+    }
+  },
+  "alertSuppressors": {},
+  "subjectType": "METRICS",
+  "vectorClocks": {
+    "7590": 1602632432114,
+    "7597": 1602633183747
+  },
+  "properties": {
+    "detectionConfigIds": [
+      7590,
+      7597
+    ],
+    "className": "ai.startree.thirdeye.detection.alert.filter.ToAllRecipientsDetectionAlertFilter"
+  },
+  "owners": [],
+  "referenceLinks": {}
+}
